@@ -12,7 +12,9 @@ models/
 
 .ipynb_checkpoints
 */.ipynb_checkpoints/*
-
+Datasets/
+ppts/
+test/
 # IPython
 profile_default/
 ipython_config.py
