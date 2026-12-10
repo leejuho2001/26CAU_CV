@@ -86,7 +86,8 @@ def train(args):
         if not args.shp_root:
             raise ValueError("SHP 또는 혼합 학습에는 --shp-root가 필요합니다.")
         strategies["shp"] = SHPStrategy(args.shp_root, camera=args.camera,
-                                        cache_dir=args.shp_cache_dir, use_cache=not args.no_shp_cache)
+                                        cache_dir=args.shp_cache_dir, use_cache=not args.no_shp_cache,
+                                        val_fraction=args.shp_val_fraction)
     train_data = TrainData(strategies, seed=args.seed)
     kwargs = {"batch_size": args.batch_size, "num_workers": args.workers,
               "pin_memory": device.type == "cuda"}
@@ -169,6 +170,7 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--camera", choices=["BB_left", "SK_color"], default="BB_left")
+    parser.add_argument("--shp-val-fraction", type=float, default=0.1, help="SHP 검증 프레임 비율 (기본 0.1)")
     parser.add_argument("--shp-cache-dir", default="models/cache/shp", help="SHP 전처리 캐시 경로")
     parser.add_argument("--no-shp-cache", action="store_true", help="SHP 캐시를 사용하지 않음")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
@@ -177,6 +179,8 @@ def main():
     args = parser.parse_args()
     if args.epochs < 1 or args.batch_size < 1 or args.workers < 0 or args.lr <= 0 or args.alpha < 0:
         parser.error("epochs와 batch-size, lr은 양수여야 하며 workers와 alpha는 음수가 아니어야 합니다.")
+    if not 0 < args.shp_val_fraction < 1:
+        parser.error("--shp-val-fraction은 0보다 크고 1보다 작아야 합니다.")
     train(args)
 
 

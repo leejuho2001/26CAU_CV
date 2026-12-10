@@ -1,0 +1,16 @@
+# Python 3.14, Windows x86-64, NVIDIA CUDA 13.2
+# Install: python -m pip install -r requirements.txt
+# The CUDA build is selected explicitly; a compatible NVIDIA driver is required.
+--extra-index-url https://download.pytorch.org/whl/cu132
+
+torch==2.15.0+cu132
+numpy==2.5.4
+scipy==1.18.1
+opencv-python==5.0.0.93
+Pillow==13.0.0
+
+# Notebook execution and plots
+matplotlib==3.11.2
+ipykernel==7.4.0
+notebook==7.6.5
+pandas>=3.0,<4
