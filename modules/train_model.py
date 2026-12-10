@@ -87,11 +87,12 @@ def train(args):
             raise ValueError("SHP 또는 혼합 학습에는 --shp-root가 필요합니다.")
         strategies["shp"] = SHPStrategy(args.shp_root, camera=args.camera,
                                         cache_dir=args.shp_cache_dir, use_cache=not args.no_shp_cache,
-                                        val_fraction=args.shp_val_fraction)
+                                        val_fraction=args.shp_val_fraction, split_mode=args.shp_split)
     train_data = TrainData(strategies, seed=args.seed)
     kwargs = {"batch_size": args.batch_size, "num_workers": args.workers,
               "pin_memory": device.type == "cuda"}
-    augmented_train = AugmentedDataset(train_data)
+    augmented_train = AugmentedDataset(train_data, apply_hue=args.hue,
+                                       hue_degrees=args.hue_degrees)
     train_loader = DataLoader(augmented_train, shuffle=True, generator=torch.Generator().manual_seed(args.seed + 1), **kwargs)
     val_loaders = {name: DataLoader(dataset, shuffle=False, **kwargs)
                    for name, dataset in train_data.validation_sets.items()}
@@ -170,10 +171,16 @@ def main():
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--workers", type=int, default=0)
     parser.add_argument("--camera", choices=["BB_left", "SK_color"], default="BB_left")
-    parser.add_argument("--shp-val-fraction", type=float, default=0.1, help="SHP 검증 프레임 비율 (기본 0.1)")
+    parser.add_argument("--shp-split", choices=["random", "b6"], default="random",
+                        help="SHP 분할: random=B2~B6 무작위 프레임, b6=B2~B5 학습/B6 검증")
+    parser.add_argument("--shp-val-fraction", type=float, default=0.1,
+                        help="random 분할의 SHP 검증 프레임 비율 (기본 0.1; b6에서는 미적용)")
     parser.add_argument("--shp-cache-dir", default="models/cache/shp", help="SHP 전처리 캐시 경로")
     parser.add_argument("--no-shp-cache", action="store_true", help="SHP 캐시를 사용하지 않음")
     parser.add_argument("--device", default="cuda" if torch.cuda.is_available() else "cpu")
+    parser.add_argument("--hue", action="store_true", help="학습 데이터에 색조 증강 적용 (기본 비활성)")
+    parser.add_argument("--hue-degrees", type=float, default=10.0,
+                        help="색조 변화의 최대 각도: ±도, 0~180 (기본 10; --hue 필요)")
     parser.add_argument("--fast", action="store_true", help="128채널 및 1-3-1 출력층 사용")
     parser.add_argument("--log-every", type=int, default=100)
     args = parser.parse_args()
@@ -181,6 +188,8 @@ def main():
         parser.error("epochs와 batch-size, lr은 양수여야 하며 workers와 alpha는 음수가 아니어야 합니다.")
     if not 0 < args.shp_val_fraction < 1:
         parser.error("--shp-val-fraction은 0보다 크고 1보다 작아야 합니다.")
+    if not np.isfinite(args.hue_degrees) or not 0 <= args.hue_degrees <= 180:
+        parser.error("--hue-degrees는 0~180 사이의 유한한 값이어야 합니다.")
     train(args)
 
 

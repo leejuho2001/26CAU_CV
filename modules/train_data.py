@@ -3,7 +3,7 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 
 import torch
-from torch.utils.data import ConcatDataset, Dataset, random_split
+from torch.utils.data import ConcatDataset, Dataset, Subset, random_split
 
 
 @dataclass
@@ -39,18 +39,21 @@ class RHDStrategy(DataStrategy):
 
 class SHPStrategy(DataStrategy):
     def __init__(self, root, camera="BB_left", cache_dir="models/cache/shp", use_cache=True,
-                 val_fraction=0.1):
+                 val_fraction=0.1, split_mode="random"):
         if not 0 < val_fraction < 1:
             raise ValueError("SHP 검증 비율은 0보다 크고 1보다 작아야 합니다.")
+        if split_mode not in {"random", "b6"}:
+            raise ValueError("SHP 분할 방식은 'random' 또는 'b6'여야 합니다.")
         self.root = root
         self.camera = camera
         self.cache_dir = cache_dir
         self.use_cache = use_cache
         self.val_fraction = val_fraction
+        self.split_mode = split_mode
 
     def build(self, seed):
         from SHPDataset import SHPDataset
-        # B1은 최종 테스트로 남기고, B2~B6의 프레임을 무작위로 나눕니다.
+        # B1은 최종 테스트로 남기고, B2~B6을 선택한 방식으로 나눕니다.
         dataset = SHPDataset(self.root, camera=self.camera, progress=True,
                              sequences=[f"B{n}{kind}" for n in range(2, 7)
                                         for kind in ("Counting", "Random")])
@@ -63,11 +66,20 @@ class SHPStrategy(DataStrategy):
         else:
             print("SHP 캐시 비활성화: 매 에포크마다 전처리합니다.", flush=True)
             source = dataset
-        val_count = min(len(dataset) - 1, max(1, int(len(dataset) * self.val_fraction)))
-        train, val = random_split(
-            source, [len(dataset) - val_count, val_count],
-            generator=torch.Generator().manual_seed(seed),
-        )
+        if self.split_mode == "random":
+            val_count = min(len(dataset) - 1, max(1, int(len(dataset) * self.val_fraction)))
+            train, val = random_split(
+                source, [len(dataset) - val_count, val_count],
+                generator=torch.Generator().manual_seed(seed),
+            )
+            print(f"SHP 분할: B2~B6 무작위 프레임, 검증 비율={self.val_fraction:g}", flush=True)
+        else:
+            train_indices = [i for i, (seq, _, _) in enumerate(dataset.samples) if not seq.startswith("B6")]
+            val_indices = [i for i, (seq, _, _) in enumerate(dataset.samples) if seq.startswith("B6")]
+            if not train_indices or not val_indices:
+                raise ValueError("SHP 학습 또는 B6 검증 분할에 사용 가능한 프레임이 없습니다.")
+            train, val = Subset(source, train_indices), Subset(source, val_indices)
+            print("SHP 분할: B2~B5 학습, B6 검증 (검증 비율 옵션 미적용)", flush=True)
         ids = lambda indices: [[dataset.samples[i][0], dataset.samples[i][1]] for i in indices]
         return DataSplit(train, val, ids(train.indices), ids(val.indices))
 
